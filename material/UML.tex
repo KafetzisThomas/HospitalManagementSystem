@@ -1,0 +1,168 @@
+% Compile with XeLaTeX.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Arial}{\setmainfont{Arial}}{\setmainfont{DejaVu Sans}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric,calc}
+\usepackage{booktabs,tabularx,ragged2e}
+\definecolor{ink}{HTML}{172B3E}
+\definecolor{muted}{HTML}{445769}
+\definecolor{accent}{HTML}{174E62}
+\definecolor{pale}{HTML}{EDF5F7}
+\renewcommand{\figurename}{Σχήμα}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\emergencystretch=2em
+\raggedbottom
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcommand{\stereo}[1]{\guillemotleft#1\guillemotright}
+\tikzset{
+  usecase/.style={ellipse,draw=accent,fill=pale,line width=.65pt,align=center,
+    minimum width=4.35cm,minimum height=1.12cm,inner sep=1pt,font=\small},
+  subcase/.style={usecase,fill=white,minimum width=4.7cm},
+  link/.style={draw=ink,line width=.65pt},
+  dependency/.style={link,dashed,-{Straight Barb[length=2.4mm,width=1.9mm]}},
+  general/.style={link,-{Triangle[open,length=3.15mm,width=2.6mm]}},
+  relation/.style={font=\scriptsize,fill=white,inner sep=1.4pt,text=ink,align=center},
+  box/.style={draw=accent,fill=pale,line width=.65pt,align=center,font=\small},
+  multi/.style={font=\small,inner sep=2pt}
+}
+\newcommand{\classbox}[5]{%
+  \node[box,anchor=north,inner sep=0pt] (#1) at #2 {%
+    \begin{tabular}{@{}l@{}}
+      \makebox[#3][c]{\rule[-3pt]{0pt}{16pt}\bfseries #5}\\\hline
+      \makebox[#3][l]{\rule[-3pt]{0pt}{15pt}\hspace{5pt}\begin{tabular}{@{}l@{}}#4\end{tabular}}
+    \end{tabular}%
+  };%
+}
+
+\begin{document}
+\begin{center}
+  {\small Πανεπιστήμιο Ιωαννίνων \enspace\textbullet\enspace Τμήμα Πληροφορικής και Τηλεπικοινωνιών\par}
+  {\small Τεχνολογία Λογισμικού \enspace\textbullet\enspace 3ο παραδοτέο \enspace\textbullet\enspace 2026–2027\par}
+  \vspace{7pt}
+  {\LARGE\bfseries Μοντελοποίηση του Hospital DB με UML\par}
+  {\normalsize Σύστημα Διαχείρισης Ασθενών Νοσοκομείου\par}
+\end{center}
+
+\section{Σκοπός και πεδίο του συστήματος}
+Το Hospital DB είναι εσωτερική εφαρμογή του νοσοκομείου για την καταχώριση και την προβολή
+ασθενών, ιατρών και ραντεβού. Η μοντελοποίηση βασίζεται στην ανάλυση απαιτήσεων του
+δεύτερου παραδοτέου [1] και στις λειτουργίες της διαθέσιμης εφαρμογής [2].
+
+\section{Διάγραμμα περιπτώσεων χρήσης}
+Ο ιατρός χρησιμοποιεί το Hospital DB για να καταχωρίζει ασθενείς, ιατρούς και ραντεβού
+και να συμβουλεύεται τις αντίστοιχες εγγραφές. Ο ασθενής είναι το πρόσωπο που αφορά
+η καταχώριση. Την εφαρμογή χειρίζεται ο ιατρός.
+
+\begin{figure}[h!]
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \draw[link] (3.0,0) rectangle (11.4,-7.65);
+    \node[anchor=west,font=\small\bfseries,text=accent] at (3.2,-.33) {Hospital DB};
+    \draw[link] (1.3,-3.35) circle (.20);
+    \draw[link] (1.3,-3.55) -- (1.3,-4.15)
+      (.94,-3.78) -- (1.66,-3.78)
+      (1.3,-4.15) -- (.99,-4.55)
+      (1.3,-4.15) -- (1.61,-4.55);
+    \node[font=\small\bfseries] at (1.30,-4.85) {Ιατρός};
+    \foreach \id/\level/\goal in {
+      addPatient/-1.10/Καταχώριση ασθενούς,
+      addDoctor/-2.27/Καταχώριση ιατρού,
+      addAppointment/-3.44/Καταχώριση ραντεβού,
+      viewPatients/-4.61/Προβολή ασθενών,
+      viewDoctors/-5.78/Προβολή ιατρών,
+      viewAppointments/-6.95/Προβολή ραντεβού}{
+      \node[usecase,minimum width=5.1cm,minimum height=.85cm]
+        (\id) at (7.5,\level) {\goal};
+      \draw[link] (1.66,-3.78) -- (\id.west);
+    }
+  \end{tikzpicture}
+  \caption{Διάγραμμα περιπτώσεων χρήσης του Hospital DB.}
+\end{figure}
+
+Για την καταχώριση ραντεβού ο ιατρός δηλώνει ΑΜΚΑ, κωδικό ιατρού και αιτία επίσκεψης.
+Αν το ΑΜΚΑ ή ο κωδικός ιατρού δεν αντιστοιχεί σε υπάρχουσα εγγραφή, η εφαρμογή
+εμφανίζει μήνυμα και ακυρώνει την καταχώριση. Σε επιτυχή καταχώριση αποθηκεύει την
+τρέχουσα ημερομηνία και ώρα. Η επιλογή ώρας, ο έλεγχος διαθεσιμότητας, η σειρά
+προσέλευσης και η προτεραιότητα επειγόντων περιγράφονται στο δεύτερο παραδοτέο
+και εκκρεμούν στην παρούσα έκδοση.
+
+\newpage
+\section{Διάγραμμα κλάσεων}
+Το διάγραμμα παρουσιάζει τις βασικές έννοιες του συστήματος και τις λειτουργίες
+της εφαρμογής. Κάθε ραντεβού αφορά ακριβώς έναν ασθενή και έναν ιατρό.
+Ένας ασθενής ή ιατρός μπορεί να συνδέεται με κανένα, ένα ή περισσότερα ραντεβού.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box,anchor=north,inner sep=0pt] (app) at (8.45,0) {%
+    \begin{tabular}{@{}l@{}}
+      \makebox[6.4cm][c]{\rule[-3pt]{0pt}{16pt}\bfseries HospitalApp}\\\hline
+      \makebox[6.4cm][l]{\hspace{5pt}\begin{tabular}{@{}l@{}}
+        $-$ \_submit\_patient()\\
+        $-$ \_submit\_doctor()\\
+        $-$ \_submit\_appointment()\\
+        $-$ \_refresh\_records()
+      \end{tabular}}
+    \end{tabular}
+  };
+  \classbox{patientClass}{(2.42,-3.4)}{4.68cm}
+    {amka : String\\
+    onoma : String\\
+    epitheto : String\\
+    imerominia\_gennisis : Date\\
+    filo : String\\
+    tipos\_aimotos : String\\
+    arithmos\_tilefwnou : String\\
+    email : String\\
+    diefthinsi : String\\
+    is\_active : Boolean}{Patient}
+  \classbox{appointmentClass}{(8.45,-3.4)}{5.30cm}
+    {appointment\_id : Integer\\
+    {\footnotesize imerominia\_episkepsis : DateTime}\\
+    aitia : String\\
+    is\_active : Boolean}{Appointment}
+  \classbox{doctorClass}{(14.45,-3.4)}{4.68cm}
+    {doctor\_id : Integer\\
+    onoma : String\\
+    epitheto : String\\
+    eidikotita : String\\
+    arithmos\_tilefwnou : String\\
+    email : String}{Doctor}
+  \coordinate (join) at (8.45,-2.77);
+  \draw[link,dashed] (app.south) -- (join) (2.42,-2.77) -- (14.45,-2.77);
+  \foreach \entity in {patientClass,appointmentClass,doctorClass}
+    \draw[dependency] (\entity.north |- join) -- (\entity.north);
+  \draw[link] ([yshift=-27pt]patientClass.north east)
+    node[multi,above right]{1} -- ([yshift=-27pt]appointmentClass.north west)
+    node[multi,above left]{0..*};
+  \draw[link] ([yshift=-27pt]appointmentClass.north east)
+    node[multi,above right]{0..*} -- ([yshift=-27pt]doctorClass.north west)
+    node[multi,above left]{1};
+\end{tikzpicture}
+\caption{Εννοιολογικό διάγραμμα κλάσεων του Hospital DB.}
+\end{figure}
+
+\section{Σύνθεση ομάδας και αρχική κατανομή ρόλων}
+{\small\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\linewidth}{@{}p{.47\linewidth}Y@{}}
+\toprule
+\textbf{Ρόλος} & \textbf{Μέλη ομάδας}\\
+\midrule
+Αναλυτές απαιτήσεων & Βλέτσος Σπύρος, Τυρνενόπουλος Λευτέρης\\
+Σχεδιαστής λογισμικού (UML) & Γιάμος Δημήτρης\\
+Προγραμματιστές & Γιάμος Δημήτρης, Καφετζής Θωμάς, Σοφός Ερμής\\
+Υπεύθυνοι δοκιμών και ποιότητας & Ανεζίνης Αλέξανδρος, Καρυώτης Δημήτρης\\
+Υπεύθυνη τεκμηρίωσης και συντονισμού & Κοντογιάννη Δήμητρα\\
+\bottomrule
+\end{tabularx}}
+
+\section*{Πηγές}
+{\small
+[1] Ομάδα Hospital DB. \textit{Ανάλυση απαιτήσεων}, 2ο παραδοτέο, 2026–2027.\par
+[2] Ομάδα Hospital DB. \textit{Πηγαίος κώδικας της εφαρμογής Hospital DB}.\par
+}
+\end{document}
