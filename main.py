@@ -14,8 +14,9 @@ Sources:
 """
 
 import datetime
-import sqlite3
 import sys
+
+import db
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QFont, QIcon
@@ -37,69 +38,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-connection = sqlite3.connect("hospital.db")
-cursor = connection.cursor()
-cursor.execute("PRAGMA foreign_keys = ON")
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS patients(
-    amka TEXT PRIMARY KEY,
-    onoma TEXT NOT NULL,
-    epitheto TEXT NOT NULL,
-    imerominia_gennisis TEXT NOT NULL,
-    filo TEXT NOT NULL,
-    tipos_aimotos TEXT,
-    arithmos_tilefwnou TEXT NOT NULL,
-    email TEXT,
-    diefthinsi TEXT,
-    is_active INTEGER NOT NULL
-)
-""")
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS doctors(
-    doctor_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    onoma TEXT NOT NULL,
-    epitheto TEXT NOT NULL,
-    eidikotita TEXT NOT NULL,
-    arithmos_tilefwnou TEXT NOT NULL,
-    email TEXT
-)
-""")
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS appointments(
-    appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    patient_amka TEXT NOT NULL,
-    doctor_id INTEGER NOT NULL,
-    imerominia_episkepsis TEXT NOT NULL,
-    aitia TEXT NOT NULL,
-    is_active INTEGER NOT NULL,
-    FOREIGN KEY (patient_amka) REFERENCES patients (amka) ON DELETE CASCADE,
-    FOREIGN KEY (doctor_id) REFERENCES doctors (doctor_id)
-)
-""")
-
-connection.commit()
-
-# db helpers
-
-def add_new_patient(amka, onoma, epitheto, imerominia_gennisis, filo, tipos_aimotos, arithmos_tilefwnou, email, diefthinsi, is_active):
-    cursor.execute("INSERT INTO patients VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (amka, onoma, epitheto, imerominia_gennisis, filo, tipos_aimotos, arithmos_tilefwnou, email, diefthinsi, is_active))
-    connection.commit()
-
-def add_new_doctor(onoma, epitheto, eidikotita, arithmos_tilefwnou, email):
-    cursor.execute("INSERT INTO doctors (onoma, epitheto, eidikotita, arithmos_tilefwnou, email) VALUES (?, ?, ?, ?, ?)",
-        (onoma, epitheto, eidikotita, arithmos_tilefwnou, email))
-    connection.commit()
-
-def add_new_appointment(patient_amka, doctor_id, imerominia_episkepsis, aitia, is_active):
-    cursor.execute("INSERT INTO appointments (patient_amka, doctor_id, imerominia_episkepsis, aitia, is_active) VALUES (?, ?, ?, ?, ?)",
-        (patient_amka, doctor_id, imerominia_episkepsis, aitia, is_active))
-    connection.commit()
-
 
 class HospitalApp(QMainWindow):
     def __init__(self):
@@ -240,7 +178,7 @@ class HospitalApp(QMainWindow):
             "appointments": ("ID", "AMKA Ασθενή", "ID Γιατρού", "Ημερομηνία Επίσκεψης", "Αιτιολογία", "Κατάσταση"),
         }
         cols = cols_map[table]
-        rows = cursor.execute(f"SELECT * FROM {table}").fetchall()
+        rows = db.get_records(table)
 
         self._table.setColumnCount(len(cols))
         self._table.setRowCount(len(rows))
@@ -254,8 +192,7 @@ class HospitalApp(QMainWindow):
 
     # == form builder helper ==
 
-    @staticmethod
-    def _make_form(page_layout, title: str, subtitle: str, fields: list[tuple[str, str]]) -> dict[str, QLineEdit]:
+    def _make_form(self, page_layout, title: str, subtitle: str, fields: list[tuple[str, str]]) -> dict[str, QLineEdit]:
         heading = QLabel(title)
         heading.setObjectName("pageTitle")
         page_layout.addWidget(heading)
@@ -274,23 +211,24 @@ class HospitalApp(QMainWindow):
         entries: dict[str, QLineEdit] = {}
         for key, label_text in fields:
             if key == "dob":
-                widget = QDateEdit()
+                widget = self._pat_dob = QDateEdit()
                 widget.setCalendarPopup(True)
                 widget.setDisplayFormat("dd-MM-yyyy")
                 widget.setDate(QDate(2000, 1, 1))
                 widget.setMaximumDate(QDate.currentDate())
             elif key == "filo":
-                widget = QComboBox()
+                widget = self._pat_filo = QComboBox()
                 widget.addItems(["Άνδρας", "Γυναίκα"])
             elif key == "blood":
-                widget = QComboBox()
+                widget = self._pat_blood = QComboBox()
                 widget.addItems(["-", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])
             else:
                 widget = QLineEdit()
 
             widget.setMinimumHeight(32)
             form.addRow(label_text, widget)
-            entries[key] = widget
+            if isinstance(widget, QLineEdit):
+                entries[key] = widget
 
         page_layout.addWidget(card)
         return entries
@@ -325,7 +263,7 @@ class HospitalApp(QMainWindow):
 
     def _submit_patient(self):
         e = self._pat_entries
-        blood_val = e["blood"].currentText()
+        blood_val = self._pat_blood.currentText()
         tipos_aimotos = None if blood_val == "-" else blood_val
 
         required = ["amka", "onoma", "epitheto", "phone"]
@@ -334,12 +272,12 @@ class HospitalApp(QMainWindow):
                 QMessageBox.warning(self, "Missing field", "Παρακαλώ συμπληρώστε όλα τα υποχρεωτικά (*) πεδία.")
                 return
         try:
-            add_new_patient(
+            db.add_new_patient(
                 e["amka"].text().strip(),
                 e["onoma"].text().strip(),
                 e["epitheto"].text().strip(),
-                e["dob"].date().toString("dd-MM-yyyy"),
-                e["filo"].currentText(),
+                self._pat_dob.date().toString("dd-MM-yyyy"),
+                self._pat_filo.currentText(),
                 tipos_aimotos,
                 e["phone"].text().strip(),
                 e["email"].text().strip(),
@@ -348,14 +286,14 @@ class HospitalApp(QMainWindow):
 
             QMessageBox.information(self, "Success", "Ο ασθενής προστέθηκε επιτυχώς.")
 
-            for entry in e.values():
+            for entry in (*e.values(), self._pat_dob, self._pat_filo, self._pat_blood):
                 if isinstance(entry, QDateEdit):
                     entry.setDate(QDate(2000, 1, 1))
                 elif isinstance(entry, QComboBox):
                     entry.setCurrentIndex(0)
                 else:
                     entry.clear()
-        except sqlite3.IntegrityError:
+        except db.IntegrityError:
             QMessageBox.critical(self, "Error", "Υπάρχει ήδη ασθενής με αυτό το ΑΜΚΑ.")
 
     # == doctor form ==
@@ -384,7 +322,7 @@ class HospitalApp(QMainWindow):
                 QMessageBox.warning(self, "Missing field", "Παρακαλώ συμπληρώστε όλα τα υποχρεωτικά (*) πεδία.")
                 return
         try:
-            add_new_doctor(
+            db.add_new_doctor(
                 e["onoma"].text().strip(),
                 e["epitheto"].text().strip(),
                 e["eidikotita"].text().strip(),
@@ -396,7 +334,7 @@ class HospitalApp(QMainWindow):
 
             for entry in e.values():
                 entry.clear()
-        except sqlite3.IntegrityError:
+        except db.IntegrityError:
             QMessageBox.critical(self, "Error", "Ο γιατρός υπάρχει ήδη.")
 
     # == appointment form ==
@@ -425,16 +363,16 @@ class HospitalApp(QMainWindow):
                 return
         try:
             time_now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            add_new_appointment(e["amka"].text().strip(), int(e["doctor_id"].text().strip()), time_now, e["aitia"].text().strip(), 1)
+            db.add_new_appointment(e["amka"].text().strip(), int(e["doctor_id"].text().strip()), time_now, e["aitia"].text().strip(), 1)
             QMessageBox.information(self, "Success", "Το ραντεβού καταχωρήθηκε επιτυχώς.")
 
             for entry in e.values():
                 entry.clear()
-        except (sqlite3.IntegrityError, ValueError):
+        except (db.IntegrityError, ValueError):
             QMessageBox.critical(self, "Error", "Μη έγκυρο ΑΜΚΑ ασθενή ή ID γιατρού.")
 
     def closeEvent(self, event):
-        connection.close()
+        db.close()
         event.accept()
 
 if __name__ == "__main__":
